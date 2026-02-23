@@ -1,0 +1,32 @@
+name: iris-classification
+
+python_env: requirements.txt
+
+entry_points:
+  train:
+    parameters:
+      n_estimators:
+        type: int
+        default: 100
+      max_depth:
+        type: int
+        default: 5
+      test_size:
+        type: float
+        default: 0.2
+      random_state:
+        type: int
+        default: 42
+    command: >
+      python train.py
+      --n_estimators {n_estimators}
+      --max_depth {max_depth}
+      --test_size {test_size}
+      --random_state {random_state}
+
+  predict:
+    parameters:
+      model_uri:
+        type: str
+        default: "models:/iris-classifier/Production"
+    command: "python predict.py --model_uri {model_uri}"
