@@ -1,0 +1,68 @@
+# ─────────────────────────────────────────────────────────────
+# Dockerfile.prod — Production Environment
+#
+# Purpose  : Serve the model to real traffic securely
+# Tools    : Runtime deps + gunicorn ONLY (no dev/test tools)
+# Security : Non-root user, minimal attack surface
+# Code     : Copied in at build time
+# Port     : 8080 (FastAPI / Gunicorn)
+# ─────────────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+LABEL environment="production"
+LABEL description="MLflow Iris Classifier — Production Image"
+
+# Minimal system dependencies — NO curl/git in prod
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # curl is only here for the HEALTHCHECK; remove if using external probe
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install ONLY production dependencies (base + gunicorn)
+COPY requirements/base.txt requirements/prod.txt ./requirements/
+RUN pip install --no-cache-dir \
+    -r requirements/base.txt \
+    -r requirements/prod.txt \
+    # Remove pip cache to shrink image
+    && pip cache purge
+
+# Copy application source
+COPY serve.py ./
+
+# Copy MLflow artifacts
+COPY mlruns/ ./mlruns/
+COPY mlflow.db ./
+
+# ── Security: create and switch to a non-root user ──────────
+RUN groupadd --gid 1001 appgroup \
+    && useradd --uid 1001 --gid appgroup --shell /bin/bash --create-home appuser \
+    && chown -R appuser:appgroup /app
+
+USER appuser
+# ────────────────────────────────────────────────────────────
+
+EXPOSE 8080
+
+# Environment variables — all injected at runtime (no hardcoded secrets)
+ENV MLFLOW_TRACKING_URI="sqlite:////app/mlflow.db"
+ENV MODEL_NAME="iris-classifier"
+ENV MODEL_STAGE="Production"
+ENV PYTHONUNBUFFERED=1
+ENV ENV_NAME="production"
+
+# Gunicorn: multi-worker WSGI server for production load
+# workers = 2 × CPU cores + 1  (adjust WEB_CONCURRENCY at runtime)
+ENV WEB_CONCURRENCY=3
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+CMD gunicorn serve:app \
+    --bind 0.0.0.0:8080 \
+    --workers ${WEB_CONCURRENCY} \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --access-logfile - \
+    --error-logfile - \
+    --log-level warning

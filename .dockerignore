@@ -1,0 +1,44 @@
+# ── Python cache ───────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# ── Virtual environments ────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Jupyter notebooks (not needed in staging/prod images) ──
+*.ipynb
+.ipynb_checkpoints/
+
+# ── MLflow experiment metadata (mounted / copied separately) 
+# mlruns/ and mlflow.db are explicitly COPY'd in the Dockerfiles
+# so exclude the top-level glob to avoid double-inclusion
+# mlruns/   ← don't ignore (we COPY it explicitly below)
+
+# ── Development outputs ─────────────────────────────────────
+outputs/
+
+# ── Git ─────────────────────────────────────────────────────
+.git/
+.gitignore
+
+# ── Environment / secrets ───────────────────────────────────
+.env
+.env.*
+*.key
+*.pem
+secrets/
+
+# ── OS artefacts ────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editor settings ─────────────────────────────────────────
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────
+# Dockerfile.dev — Development Environment
+#
+# Purpose  : Interactive development with Jupyter Lab
+# Tools    : Full deps + Jupyter + visualization libs
+# Code     : Volume-mounted (live-edit without rebuild)
+# Port     : 8888 (Jupyter) | 5000 (MLflow UI)
+# ─────────────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+LABEL environment="development"
+LABEL description="MLflow Iris Classifier — Development Image"
+
+# System dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Working directory
+WORKDIR /app
+
+# Install dependencies (dev tier = base + jupyter + viz)
+COPY requirements/base.txt requirements/dev.txt ./requirements/
+RUN pip install --no-cache-dir \
+    -r requirements/base.txt \
+    -r requirements/dev.txt
+
+# Expose ports
+# 8888 = Jupyter Lab
+# 5000 = MLflow Tracking UI (started separately inside the container)
+EXPOSE 8888 5000
+
+# Environment variables — override at runtime
+ENV MLFLOW_TRACKING_URI="sqlite:////app/mlflow.db"
+ENV MODEL_NAME="iris-classifier"
+ENV MODEL_STAGE="None"
+ENV PYTHONUNBUFFERED=1
+
+# NOTE: source code is mounted as a volume at runtime — not copied in.
+# This allows hot-reload without rebuilding the image.
+#
+# docker run -v $(pwd):/app -p 8888:8888 -p 5000:5000 iris-dev
+
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", \
+    "--no-browser", "--allow-root", \
+    "--NotebookApp.token=''", "--NotebookApp.password=''"]

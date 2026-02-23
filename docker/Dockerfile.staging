@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────
+# Dockerfile.staging — Staging Environment
+#
+# Purpose  : Validate the model behind a real API before prod
+# Tools    : Runtime deps + pytest + uvicorn (single worker)
+# Code     : Copied in at build time (no live-edit)
+# Port     : 8080 (FastAPI / Uvicorn)
+# ─────────────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+LABEL environment="staging"
+LABEL description="MLflow Iris Classifier — Staging Image"
+
+# System dependencies (minimal)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install dependencies (staging tier = base + pytest + httpx)
+COPY requirements/base.txt requirements/staging.txt ./requirements/
+RUN pip install --no-cache-dir \
+    -r requirements/base.txt \
+    -r requirements/staging.txt
+
+# Copy application source code into the image
+# (changes require a rebuild — intentional for staging validation)
+COPY serve.py train.py predict.py ./
+
+# Copy MLflow model artifacts  
+# train.py must have been run on the host first to populate mlruns/
+COPY mlruns/ ./mlruns/
+COPY mlflow.db ./
+
+EXPOSE 8080
+
+# Environment variables — override via docker-compose or -e flags
+ENV MLFLOW_TRACKING_URI="sqlite:////app/mlflow.db"
+ENV MODEL_NAME="iris-classifier"
+ENV MODEL_STAGE="Staging"
+ENV PYTHONUNBUFFERED=1
+ENV ENV_NAME="staging"
+
+# Health-check: Docker will mark container unhealthy if this fails
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+# Uvicorn: single worker, reload disabled
+CMD ["uvicorn", "serve:app", "--host", "0.0.0.0", "--port", "8080", \
+    "--workers", "1", "--log-level", "info"]

@@ -1,0 +1,83 @@
+# ─────────────────────────────────────────────────────────────
+# docker-compose.yml
+#
+# Three separate service profiles for dev / staging / prod.
+# Only the profile you specify will start:
+#
+#   docker-compose --profile dev     up -d
+#   docker-compose --profile staging up -d
+#   docker-compose --profile prod    up -d
+#
+# All three services share the mlflow.db and mlruns/ volume
+# so the model artefacts are accessible to every environment.
+# ─────────────────────────────────────────────────────────────
+
+services:
+
+  # ── 1. DEVELOPMENT ─────────────────────────────────────────
+  mlflow-dev:
+    build:
+      context: . # build context = repo root
+      dockerfile: docker/Dockerfile.dev
+    image: iris-dev:latest
+    container_name: iris-dev
+    profiles: [ dev ]
+    ports:
+      - "8888:8888" # Jupyter Lab
+      - "5001:5000" # MLflow UI (host:5001 → container:5000)
+    volumes:
+      # Mount source code — edits on host are reflected instantly
+      - .:/app
+    environment:
+      MLFLOW_TRACKING_URI: "sqlite:////app/mlflow.db"
+      MODEL_NAME: "iris-classifier"
+      MODEL_STAGE: "None"
+      ENV_NAME: "development"
+    restart: unless-stopped
+
+  # ── 2. STAGING ──────────────────────────────────────────────
+  mlflow-staging:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.staging
+    image: iris-staging:latest
+    container_name: iris-staging
+    profiles: [ staging ]
+    ports:
+      - "8080:8080" # FastAPI / Uvicorn
+    environment:
+      MLFLOW_TRACKING_URI: "sqlite:////app/mlflow.db"
+      MODEL_NAME: "iris-classifier"
+      MODEL_STAGE: "Staging"
+      ENV_NAME: "staging"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # ── 3. PRODUCTION ───────────────────────────────────────────
+  mlflow-prod:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.prod
+    image: iris-prod:latest
+    container_name: iris-prod
+    profiles: [ prod ]
+    ports:
+      - "8081:8080" # host:8081 → container:8080 (avoids conflict with staging)
+    environment:
+      MLFLOW_TRACKING_URI: "sqlite:////app/mlflow.db"
+      MODEL_NAME: "iris-classifier"
+      MODEL_STAGE: "Production"
+      ENV_NAME: "production"
+      WEB_CONCURRENCY: "3"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
